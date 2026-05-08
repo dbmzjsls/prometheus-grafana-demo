@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build app image
+        working-directory: ./app
+        run: docker build -t fastapi-app .
+
+      - name: Validate docker-compose config
+        run: docker-compose config
+
+      - name: Start services
+        run: docker-compose up -d
+
+      - name: Wait for services healthy
+        run: |
+          sleep 15
+          curl -sSf --max-time 10 http://localhost:8000/health || exit 1
+          curl -sSf --max-time 10 http://localhost:8000/metrics | head -5 || exit 1
+          curl -sSf --max-time 10 http://localhost:9090/-/healthy || exit 1
+          curl -sSf --max-time 10 http://localhost:3000/api/health || exit 1
+
+      - name: Show container status
+        if: always()
+        run: docker-compose ps
+
+      - name: Cleanup
+        if: always()
+        run: docker-compose down -v
